@@ -314,10 +314,29 @@ public:
 
         now = nowSeconds();
         // Keep the original mouse fallback, without any keyboard key table.
-        const bool swapped = isMouseButtonsSwapped();
-        updateMouseButton(0, (GetAsyncKeyState(swapped ? VK_RBUTTON : VK_LBUTTON) & 0x8000) != 0);
-        updateMouseButton(1, (GetAsyncKeyState(swapped ? VK_LBUTTON : VK_RBUTTON) & 0x8000) != 0);
-        updateMouseButton(2, (GetAsyncKeyState(VK_MBUTTON) & 0x8000) != 0);
+        bool swapped = isMouseButtonsSwapped();
+        int primaryVk = swapped ? VK_RBUTTON : VK_LBUTTON;
+        int secondaryVk = swapped ? VK_LBUTTON : VK_RBUTTON;
+        if (leftMouseDown) {
+            bool lDown = (GetAsyncKeyState(primaryVk) & 0x8000) != 0;
+            if (!lDown && (now - lastRawLeftBtnTime_) > 0.20) updateMouseButton(0, false);
+        } else if ((now - lastRawMouseTime_) > 0.25 && (GetAsyncKeyState(primaryVk) & 0x8000) != 0) {
+            updateMouseButton(0, true);
+        }
+        if (rightMouseDown) {
+            bool rDown = (GetAsyncKeyState(secondaryVk) & 0x8000) != 0;
+            if (!rDown && (now - lastRawRightBtnTime_) > 0.20) updateMouseButton(1, false);
+        } else if ((now - lastRawMouseTime_) > 0.25 && (GetAsyncKeyState(secondaryVk) & 0x8000) != 0) {
+            updateMouseButton(1, true);
+        }
+        if (otherMouseDown) {
+            bool mDown = ((GetAsyncKeyState(VK_MBUTTON) & 0x8000) != 0)
+                      || ((GetAsyncKeyState(VK_XBUTTON1) & 0x8000) != 0)
+                      || ((GetAsyncKeyState(VK_XBUTTON2) & 0x8000) != 0);
+            if (!mDown && (now - lastRawOtherBtnTime_) > 0.20) updateMouseButton(2, false);
+        } else if ((now - lastRawMouseTime_) > 0.25 && (GetAsyncKeyState(VK_MBUTTON) & 0x8000) != 0) {
+            updateMouseButton(2, true);
+        }
 
     }
 
