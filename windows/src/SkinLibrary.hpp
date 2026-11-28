@@ -2,6 +2,7 @@
 // Imported `.kurocat` skins live in %APPDATA%\KuroCat\skins, one file per skin named <content-hash>.kurocat.
 // Built-in coats are not stored here.
 #include <windows.h>
+#include "LocalPaths.hpp"
 #include <shlobj.h>
 #include <algorithm>
 #include <string>
@@ -30,10 +31,10 @@ struct SkinLibrary {
 
     static std::wstring baseDir() {
         wchar_t path[MAX_PATH] = {0};
-        if (SUCCEEDED(SHGetFolderPathW(nullptr, CSIDL_APPDATA, nullptr, 0, path)) && path[0]) return std::wstring(path) + L"\\KuroCat";
+        if (SUCCEEDED(SHGetFolderPathW(nullptr, CSIDL_APPDATA, nullptr, 0, path)) && path[0]) return std::wstring(path) + L"\\KuroCatLocal";
         wchar_t env[MAX_PATH] = {0};
         DWORD n = GetEnvironmentVariableW(L"APPDATA", env, MAX_PATH);
-        return (n > 0 && n < MAX_PATH ? std::wstring(env) : std::wstring(L".")) + L"\\KuroCat";
+        return (n > 0 && n < MAX_PATH ? std::wstring(env) : std::wstring(L".")) + L"\\KuroCatLocal";
     }
     static std::wstring& customDir() {
         static std::wstring d;
@@ -50,7 +51,7 @@ struct SkinLibrary {
     static std::wstring defaultDir() { return baseDir() + L"\\skins"; }
     static std::wstring dir() {
         std::wstring custom = trimmedDir(customDir());
-        return custom.empty() ? defaultDir() : custom;
+        return custom.empty() || !isLocalFilesystemPath(custom) ? defaultDir() : custom;
     }
     static bool isUsingCustomDir() {
         std::wstring custom = trimmedDir(customDir());
@@ -59,6 +60,7 @@ struct SkinLibrary {
 
     static bool ensureDir() {
         std::wstring d = dir();
+        if (!isLocalFilesystemPath(d)) return false;
         int rc = SHCreateDirectoryExW(nullptr, d.c_str(), nullptr);
         if (rc == ERROR_SUCCESS || rc == ERROR_ALREADY_EXISTS || rc == ERROR_FILE_EXISTS) return true;
         DWORD attrs = GetFileAttributesW(d.c_str());
@@ -66,8 +68,10 @@ struct SkinLibrary {
     }
 
     static bool readFile(const std::wstring& path, std::string& bytes, std::string& error) {
+        if (!isLocalFilesystemPath(path)) { error = "离线版只允许本地磁盘文件"; return false; }
         HANDLE h = CreateFileW(path.c_str(), GENERIC_READ, FILE_SHARE_READ, nullptr, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
         if (h == INVALID_HANDLE_VALUE) { error = "无法打开这个文件"; return false; }
+        if (!localHandlePath(h)) { CloseHandle(h); error = "不允许网络或设备路径"; return false; }
         LARGE_INTEGER size = {};
         if (!GetFileSizeEx(h, &size) || size.QuadPart > (LONGLONG)SkinSpec::MaxFileBytes) {
             CloseHandle(h);
@@ -288,8 +292,10 @@ struct KeyboardSkinLibrary {
     }
 
     static bool readFile(const std::wstring& path, std::string& bytes, std::string& error) {
+        if (!isLocalFilesystemPath(path)) { error = "离线版只允许本地磁盘文件"; return false; }
         HANDLE h = CreateFileW(path.c_str(), GENERIC_READ, FILE_SHARE_READ, nullptr, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
         if (h == INVALID_HANDLE_VALUE) { error = "无法打开这个文件"; return false; }
+        if (!localHandlePath(h)) { CloseHandle(h); error = "不允许网络或设备路径"; return false; }
         LARGE_INTEGER size = {};
         if (!GetFileSizeEx(h, &size) || size.QuadPart > (LONGLONG)KeyboardSkinSpec::MaxFileBytes) {
             CloseHandle(h);
